@@ -57,7 +57,7 @@ make_repo() {
 
 # fixtures
 mkdir -p "$T/repo" "$T/broken"
-cp -r "$ROOT/agents" "$ROOT/bin" "$ROOT/cloud" "$ROOT/delegation.md" "$ROOT/mirror.md" "$T/repo/"
+cp -r "$ROOT/agents" "$ROOT/bin" "$ROOT/cloud" "$ROOT/delegation.md" "$ROOT/mirror.md" "$ROOT/disclosure.md" "$T/repo/"
 make_repo "$T/repo"
 git -C "$T/repo" archive --format=tar.gz --prefix=claude-agents-main/ -o "$T/repo.tar.gz" HEAD
 echo broken > "$T/broken/README.md"
@@ -67,7 +67,7 @@ make_repo "$T/broken"
 PAGE='<!DOCTYPE html><html><body>blocked</body></html>'
 copy_tree() {
     mkdir -p "$1"
-    cp -r "$T/repo/agents" "$T/repo/bin" "$T/repo/cloud" "$T/repo/delegation.md" "$T/repo/mirror.md" "$1/"
+    cp -r "$T/repo/agents" "$T/repo/bin" "$T/repo/cloud" "$T/repo/delegation.md" "$T/repo/mirror.md" "$T/repo/disclosure.md" "$1/"
 }
 copy_tree "$T/bad-agent"; echo "$PAGE" > "$T/bad-agent/agents/reviewer.md"
 copy_tree "$T/bad-rules"; echo "$PAGE" > "$T/bad-rules/delegation.md"
@@ -90,7 +90,8 @@ c_A1() {
     expect_agents "$T/a1/agents"
     expect_same_file "$ROOT/delegation.md" "$T/a1/rules/delegation.md"
     expect_same_file "$ROOT/mirror.md" "$T/a1/rules/mirror.md"
-    expect_equal "$(ls -A "$T/a1/rules" 2>&1)" "$(printf '%s\n' delegation.md mirror.md)" "files in $T/a1/rules"
+    expect_same_file "$ROOT/disclosure.md" "$T/a1/rules/disclosure.md"
+    expect_equal "$(ls -A "$T/a1/rules" 2>&1)" "$(printf '%s\n' delegation.md disclosure.md mirror.md)" "files in $T/a1/rules"
     expect_equal "$(jq -S . "$T/a1/settings.json" 2>&1)" "$(jq -S . "$ROOT/cloud/settings.json")" "settings.json"
     local status
     status=$(cat "$T/a1/claude-agents.status" 2>&1)
@@ -350,7 +351,7 @@ c_B14() {
 
 c_C1() {
     local want got
-    want=$({ printf '%s\n' "${agent_files[@]#"$ROOT"/}"; printf '%s\n' delegation.md mirror.md cloud/install.sh cloud/settings.json; } | sort)
+    want=$({ printf '%s\n' "${agent_files[@]#"$ROOT"/}"; printf '%s\n' delegation.md mirror.md disclosure.md cloud/install.sh cloud/settings.json; } | sort)
     got=$(grep -v '^$' "$ROOT/cloud/files.txt" | sort)
     expect_equal "$got" "$want" "cloud/files.txt"
 }
@@ -382,6 +383,8 @@ c_C4() {
     grep -q '^## Delegation' "$ROOT/delegation.md" || fail "delegation.md has no \"## Delegation\" heading"
     grep -q '^## Repositories mirrored from GitLab' "$ROOT/mirror.md" ||
         fail "mirror.md has no \"## Repositories mirrored from GitLab\" heading"
+    grep -q '^## AI-assistance disclosure' "$ROOT/disclosure.md" ||
+        fail "disclosure.md has no \"## AI-assistance disclosure\" heading"
 }
 
 # D. bin/check-setup, against a fabricated configuration directory

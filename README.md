@@ -20,8 +20,9 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
 | `agents/analyst.md` | Other work that judges: planning, diagnosis, verifying, scoring, synthesis. Upper tier, xhigh effort, read-only. |
 | `delegation.md` | Rules for the delegating agent: what goes to which agent, on which model. |
 | `mirror.md` | Rules for repositories whose home is GitLab and whose GitHub copy is a mirror: branch, pull request, never push to or merge on GitHub `main`. |
+| `disclosure.md` | Rules for what is posted to GitHub and GitLab: no Claude footer or signature; end with an AI-assistance disclosure line instead. |
 | `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository and runs the installer. |
-| `cloud/install.sh` | Installs the agents, both rules files and `cloud/settings.json` into a cloud VM's `~/.claude`. |
+| `cloud/install.sh` | Installs the agents, the three rules files and `cloud/settings.json` into a cloud VM's `~/.claude`. |
 | `cloud/test.sh` | Offline tests for the cloud scripts. Run it after any change; it also checks that `cloud/files.txt` lists every agent, which the last fetch route depends on. |
 | `bin/check-setup` | Shows what is installed and which model and effort each agent of a session ran on. |
 | `bin/sync-to-repo` | Copies the agents and rules into another repository instead (the alternative cloud route). |
@@ -43,6 +44,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
    ```
    @~/projects/claude-agents/delegation.md
    @~/projects/claude-agents/mirror.md
+   @~/projects/claude-agents/disclosure.md
    ```
 
 3. In `~/.claude/settings.json`, make Sonnet the default for delegated agents, give it an effort
@@ -53,7 +55,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
    {
      "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" },
      "modelSettings": { "claude-sonnet-5-5": { "effortLevel": "xhigh" } },
-     "claudeMdExcludes": ["**/.claude/rules/delegation.md", "**/.claude/rules/mirror.md"]
+     "claudeMdExcludes": ["**/.claude/rules/delegation.md", "**/.claude/rules/mirror.md", "**/.claude/rules/disclosure.md"]
    }
    ```
 
@@ -86,7 +88,7 @@ things, with its network access left at Trusted (the default) or set to Full:
    settings file is not applied in a cloud session.
 2. **Setup script**: paste in the contents of `cloud/setup-script.sh`. When the environment is
    built, it fetches this repository and runs `cloud/install.sh`, which copies the agents to
-   `~/.claude/agents` and the two rules files to `~/.claude/rules/` inside the VM, and merges
+   `~/.claude/agents` and the three rules files to `~/.claude/rules/` inside the VM, and merges
    `cloud/settings.json` into the VM's `~/.claude/settings.json`. That file holds the effort level
    for Sonnet agents that set none, and turns off the attribution lines Claude Code adds to
    commits and pull requests; take the `attribution` block out if you want those lines.
