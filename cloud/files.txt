@@ -6,5 +6,6 @@ agents/test-runner.md
 delegation.md
 mirror.md
 disclosure.md
+build-less.md
 cloud/install.sh
 cloud/settings.json

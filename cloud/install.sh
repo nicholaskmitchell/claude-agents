@@ -33,7 +33,7 @@ fi
 agents=("$src"/agents/*.md)
 # the rules files, each followed by a heading that it must contain
 rules=(delegation.md '## Delegation' mirror.md '## Repositories mirrored from GitLab'
-       disclosure.md '## AI-assistance disclosure')
+       disclosure.md '## AI-assistance disclosure' build-less.md '## Build less')
 [[ -f ${agents[0]} && -f $src/cloud/settings.json ]] ||
     { echo "$src: agents/*.md or cloud/settings.json is missing" >&2; exit 1; }
 # A proxy can answer a blocked request with status 200 and an error page, which curl -f accepts.
