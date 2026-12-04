@@ -73,12 +73,12 @@ and effort every agent of the current session ran on.
 
 A cloud session runs in a new VM on a fresh clone and sees nothing in your `~/.claude`.
 
-The setup script fetches this repository from GitHub without credentials, so the repository has
+The setup script fetches this repository from GitLab without credentials, so the repository has
 to be public there, with the `cloud/` folder on `main`, before the script is pasted anywhere.
 This prints the file list once it is:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nicholaskmitchell/claude-agents/main/cloud/files.txt
+curl -fsSL https://gitlab.com/nicholaskmitchell/claude-agents/-/raw/main/cloud/files.txt
 ```
 
 Each cloud environment you use (claude.ai/code, in the environment's settings) then needs two
@@ -94,8 +94,8 @@ things, with its network access left at Trusted (the default) or set to Full:
    commits and pull requests; take the `attribution` block out if you want those lines.
 
 The environment keeps the result for about a week and runs the script again only when its text
-changes. To pick up a change sooner: push it to GitHub, wait five minutes
-(raw.githubusercontent.com can serve the previous version of a file for that long), change the
+changes. To pick up a change sooner: push it to GitLab, wait two minutes
+(gitlab.com can serve the previous version of a file for that long), change the
 `rev:` number in the pasted script, and start a new session. A session that is already open keeps
 what it started with. If the script cannot fetch or install the files, it leaves a note that
 tells every session so, with the exit code of each route it tried.
@@ -103,7 +103,7 @@ tells every session so, with the exit code of each route it tried.
 To check a cloud session, have it start an agent or two, and then run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nicholaskmitchell/claude-agents/main/bin/check-setup | python3 -
+curl -fsSL https://gitlab.com/nicholaskmitchell/claude-agents/-/raw/main/bin/check-setup | python3 -
 ```
 
 The main session's own effort is not set by any of this: a cloud session starts at its model's

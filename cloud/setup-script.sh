@@ -1,7 +1,7 @@
 #!/bin/bash
 # Setup script for a Claude Code cloud environment: paste it into the environment's
 # "Setup script" field. It installs the agents and the rules from
-# https://github.com/nicholaskmitchell/claude-agents into the VM's ~/.claude.
+# https://gitlab.com/nicholaskmitchell/claude-agents into the VM's ~/.claude.
 #
 # rev: 3
 # The environment runs this script again only when its text changes, or after about a week.
@@ -15,9 +15,9 @@ if [[ $(id -u) != 0 && ${CLAUDE_CODE_REMOTE:-} != true ]]; then
 fi
 
 repo=nicholaskmitchell/claude-agents
-git_url=${CA_GIT_URL:-https://github.com/$repo.git}
-tar_url=${CA_TAR_URL:-https://codeload.github.com/$repo/tar.gz/refs/heads/main}
-raw_url=${CA_RAW_URL:-https://raw.githubusercontent.com/$repo/main}
+git_url=${CA_GIT_URL:-https://gitlab.com/$repo.git}
+tar_url=${CA_TAR_URL:-https://gitlab.com/$repo/-/archive/main/claude-agents-main.tar.gz}
+raw_url=${CA_RAW_URL:-https://gitlab.com/$repo/-/raw/main}
 cfg=${CLAUDE_CONFIG_DIR:-${HOME:-/root}/.claude}
 why=
 tmp=$(mktemp -d 2>/dev/null) || tmp=
