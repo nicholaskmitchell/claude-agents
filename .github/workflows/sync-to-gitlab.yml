@@ -1,5 +1,5 @@
 name: Sync PR to GitLab
-# gitlab-home template 2026-11-04b (`gitlab-home update` merges newer versions into this file)
+# gitlab-home template 2026-11-30 (`gitlab-home update` merges newer versions into this file)
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, closed, edited, ready_for_review, converted_to_draft]
@@ -84,7 +84,7 @@ jobs:
           GH_WEB = "https://github.com/" + os.environ["GITHUB_REPOSITORY"]
           GL_HEADERS = {"PRIVATE-TOKEN": os.environ["GITLAB_TOKEN"]}
           GH_HEADERS = {"Authorization": "Bearer " + os.environ["GH_READ_TOKEN"],
-                        "Accept": "application/vnd.github+json", "User-Agent": "pr-sync"}
+                        "Accept": "application/vnd.github+json", "User-Agent": "huginn-bot"}
           GH_BOT = "github-actions[bot]"
           MARK_RE = re.compile(r"^<!-- issue-sync:([a-z-]+)=([0-9a-f]+) -->$", re.M)
           # Code, and links someone already wrote, are left as they are.

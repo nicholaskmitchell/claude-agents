@@ -1,5 +1,5 @@
 name: Sync issues with GitLab
-# gitlab-home template 2026-11-04c (`gitlab-home update` merges newer versions into this file)
+# gitlab-home template 2026-11-30 (`gitlab-home update` merges newer versions into this file)
 # Dry runs and backfills are named apart, so a sweep can tell which earlier runs covered changes.
 run-name: ${{ inputs.dry_run && 'Sync issues with GitLab (dry run)' || inputs.mode == 'backfill' && 'Sync issues with GitLab (backfill)' || github.event.issue.title || 'Sync issues with GitLab' }}
 
@@ -125,7 +125,7 @@ jobs:
               "Authorization": "Bearer " + os.environ["GH_TOKEN"],
               "Accept": "application/vnd.github+json",
               "X-GitHub-Api-Version": "2022-11-28",
-              "User-Agent": "issue-sync",
+              "User-Agent": "huginn-bot",
           }
 
 
