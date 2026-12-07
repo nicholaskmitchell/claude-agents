@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install the agents, the rules files and the settings fragment into Claude Code's
-# configuration directory. This is for a cloud session's VM, where cloud/setup-script.sh
-# runs it when the environment is built. A workstation uses the links in the README instead.
+# configuration directory, and add Cloudflare's skills plugin. This is for a cloud session's VM,
+# where cloud/setup-script.sh runs it when the environment is built. A workstation uses the links
+# in the README instead.
 #
 #   cloud/install.sh [--home <dir>]
 #
@@ -65,8 +66,23 @@ else
     note=" (settings.json left alone: jq is missing or the file is not JSON)"
 fi
 
+# Cloudflare's skills and MCP entry, as its agent setup prescribes for Claude Code
+# (https://developers.cloudflare.com/agent-setup/prompt.md). Both commands can be run again.
+# shortcut: a failure only shows in the status line, because GitHub being unreachable must not fail
+# the agents and rules above, and the environment caches the result of this script.
+cloudflare=no-claude
+if command -v claude >/dev/null 2>&1; then
+    if CLAUDE_CONFIG_DIR=$cfg timeout -k 5 90 claude plugin marketplace add cloudflare/skills </dev/null >&2 &&
+        CLAUDE_CONFIG_DIR=$cfg timeout -k 5 90 claude plugin install cloudflare@cloudflare </dev/null >&2; then
+        cloudflare=ok
+    else
+        cloudflare=failed
+    fi
+fi
+
 # a tarball or raw download has no history; do not let git find some enclosing repository instead
 commit=unknown
 if [[ -e $src/.git ]]; then commit=$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo unknown); fi
-printf 'ok commit=%s agents=%d date=%s%s\n' "$commit" "${#agents[@]}" "$(date -u +%Y-%m-%dT%H:%MZ)" "$note" |
+printf 'ok commit=%s agents=%d cloudflare=%s date=%s%s\n' "$commit" "${#agents[@]}" "$cloudflare" \
+    "$(date -u +%Y-%m-%dT%H:%MZ)" "$note" |
     tee "$cfg/claude-agents.status"

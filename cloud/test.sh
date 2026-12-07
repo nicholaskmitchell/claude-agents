@@ -83,6 +83,21 @@ mkdir -p "$T/shim"
 printf '%s\n' '#!/bin/sh' 'exit 127' > "$T/shim/jq"
 chmod +x "$T/shim/jq"
 
+# A claude that logs its configuration directory and arguments next to that directory, as the real
+# one would be given them, so that no case reaches GitHub. Every case below gets the good one unless
+# it names another.
+mkdir -p "$T/claude-ok" "$T/claude-bad" "$T/nopath"
+printf '%s\n' '#!/bin/sh' 'echo "$CLAUDE_CONFIG_DIR: $*" >> "$CLAUDE_CONFIG_DIR.claude-log"' > "$T/claude-ok/claude"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$T/claude-bad/claude"
+chmod +x "$T/claude-ok/claude" "$T/claude-bad/claude"
+export PATH="$T/claude-ok:$PATH"
+# a PATH with what install.sh needs and no claude
+# (the system directories first: a wrapper earlier on the PATH may not work under another name)
+for tool in bash cat cp cut date dirname getent git grep head id jq mkdir readlink rm tee tr; do
+    for dir in /usr/bin /bin; do [[ -x $dir/$tool ]] && { ln -s "$dir/$tool" "$T/nopath/$tool"; break; }; done
+    [[ -e $T/nopath/$tool ]] || ln -s "$(command -v "$tool")" "$T/nopath/$tool"
+done
+
 # A. cloud/install.sh
 
 c_A1() {
@@ -100,6 +115,7 @@ c_A1() {
     [[ $status != *$'\n'* ]] || fail "status file has more than one line"
     [[ $status == "ok commit="* ]] || fail "status line does not start with \"ok commit=\": $status"
     expect_contains "$status" " agents=$N "
+    expect_contains "$status" " cloudflare=ok "
 }
 
 c_A2() {
@@ -222,6 +238,28 @@ c_A16() {
     expect_nonzero
     expect_absent "$T/a16/rules"
     expect_absent "$T/a16/claude-agents.status"
+}
+
+c_A17() {
+    run clean HOME="$T/a17h" bash "$ROOT/cloud/install.sh" --home "$T/a17"
+    expect_rc 0
+    expect_equal "$(cat "$T/a17.claude-log" 2>&1)" "$(printf '%s\n' \
+        "$T/a17: plugin marketplace add cloudflare/skills" \
+        "$T/a17: plugin install cloudflare@cloudflare")" "claude calls"
+}
+
+c_A18() {
+    run clean HOME="$T/a18h" PATH="$T/claude-bad:$PATH" bash "$ROOT/cloud/install.sh" --home "$T/a18"
+    expect_rc 0
+    expect_agents "$T/a18/agents"
+    expect_contains "$(cat "$T/a18/claude-agents.status" 2>&1)" " cloudflare=failed "
+}
+
+c_A19() {
+    run clean HOME="$T/a19h" PATH="$T/nopath" "$T/nopath/bash" "$ROOT/cloud/install.sh" --home "$T/a19"
+    expect_rc 0
+    expect_agents "$T/a19/agents"
+    expect_contains "$(cat "$T/a19/claude-agents.status" 2>&1)" " cloudflare=no-claude "
 }
 
 # B. cloud/setup-script.sh: setup_run <id> <git url> <tar url> <raw url> [NAME=value...]
@@ -499,6 +537,9 @@ declare -A names=(
     [A14]="a failing jq leaves existing settings alone"
     [A15]="rejects a page in place of the mirror rules"
     [A16]="refuses a tree without the mirror rules"
+    [A17]="adds the Cloudflare plugin to the given directory"
+    [A18]="a failing plugin install does not fail the install"
+    [A19]="no claude on the PATH does not fail the install"
     [B1]="git route"
     [B2]="tarball route"
     [B3]="raw route"
@@ -527,7 +568,7 @@ declare -A names=(
     [D8]="synthetic lines are not counted"
 )
 passed=0 failed=0 skipped=0
-for id in A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 \
+for id in A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 \
     C1 C2 C3 C4 D1 D2 D3 D4 D5 D6 D7 D8; do
     msg=
     "c_$id"

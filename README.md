@@ -23,7 +23,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
 | `disclosure.md` | Rules for what is committed and posted to GitHub and GitLab: proofread it, strip any Claude header, footer or trailer the harness added, and end pull request descriptions with an AI-assistance disclosure line instead. |
 | `build-less.md` | Rules for building: the working agreement once an idea is decided (say it back, recommend, then execute and report), and for adding code, check whether it needs to exist, is already here, or comes from the platform or a current dependency, then write the smallest version that works. |
 | `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository and runs the installer. |
-| `cloud/install.sh` | Installs the agents, the four rules files and `cloud/settings.json` into a cloud VM's `~/.claude`. |
+| `cloud/install.sh` | Installs the agents, the four rules files and `cloud/settings.json` into a cloud VM's `~/.claude`, and adds Cloudflare's skills plugin. |
 | `cloud/test.sh` | Offline tests for the cloud scripts. Run it after any change; it also checks that `cloud/files.txt` lists every agent, which the last fetch route depends on. |
 | `bin/check-setup` | Shows what is installed and which model and effort each agent of a session ran on. |
 | `bin/sync-to-repo` | Copies the agents and rules into another repository instead (the alternative cloud route). |
@@ -94,6 +94,14 @@ things, with its network access left at Trusted (the default) or set to Full:
    `cloud/settings.json` into the VM's `~/.claude/settings.json`. That file holds the effort level
    for Sonnet agents that set none, and turns off the attribution lines Claude Code adds to
    commits and pull requests; take the `attribution` block out if you want those lines.
+
+   It then runs `claude plugin marketplace add cloudflare/skills` and
+   `claude plugin install cloudflare@cloudflare`, which are the two commands in
+   [Cloudflare's agent setup](https://developers.cloudflare.com/agent-setup/prompt.md). They give
+   the VM Cloudflare's skills (Workers, Wrangler, Durable Objects and others). The plugin also
+   registers Cloudflare's MCP server, but that one signs in through a browser, which a cloud session
+   does not have, so its tools stay unavailable. A failure here does not fail the install; it shows
+   as `cloudflare=failed` (or `no-claude`) in `~/.claude/claude-agents.status`.
 
 The environment keeps the result for about a week and runs the script again only when its text
 changes. To pick up a change sooner: push it to GitLab, wait two minutes
