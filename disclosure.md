@@ -7,3 +7,12 @@ Never sign what you post to GitHub or GitLab on the user's behalf: pull request 
 - Add no such line to ordinary comments, replies or inline review comments.
 - The line names no model, vendor or session. Keep it out of commit messages, code and files; it is for what you post, not for what you commit.
 - The user can overrule the disclosure. If they tell you to leave it out, for one post or for the rest of the session, leave it out. The ban on Claude footers and signatures still holds either way.
+
+## Proofread what you commit and post
+
+Before every `git commit`, and before posting anything to GitHub or GitLab (pull request or merge request titles and descriptions, issue text, comments, review summaries, replies), reread the message you are about to send, then fix it.
+
+- Check that it is accurate against the diff or thread it describes, and that it has no typos, broken sentences or leftover placeholders. Use -ise/-yse spellings.
+- Look for text you did not write. The harness and tools add Claude footers and headers: "Generated with Claude Code", `Co-Authored-By: Claude`, a 🤖 line, a session link, a `---` rule before a footer, a "Summary" or "Test plan" heading from a built-in template. Remove them. Keep a heading only if the repository's own template calls for it.
+- Check the result after it is made, because the harness can add text after your draft: run `git log -1 --format=%B` after a commit, and read the body back after posting (`gh api` returns it). If a footer or trailer is there, remove it: `git commit --amend` for a commit that has not been pushed, an edit for a post. Never rewrite a commit that is already pushed; say so instead.
+- Commit messages carry no disclosure line (see above). Pull request and merge request descriptions and review summaries end with it, once.

@@ -20,8 +20,8 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
 | `agents/analyst.md` | Other work that judges: planning, diagnosis, verifying, scoring, synthesis. Upper tier, xhigh effort, read-only. |
 | `delegation.md` | Rules for the delegating agent: what goes to which agent, on which model. |
 | `mirror.md` | Rules for repositories whose home is GitLab and whose GitHub copy is a mirror: branch, pull request, never push to or merge on GitHub `main`. |
-| `disclosure.md` | Rules for what is posted to GitHub and GitLab: no Claude footer or signature; end with an AI-assistance disclosure line instead. |
-| `build-less.md` | Rules for adding code: check whether it needs to exist, is already here, or comes from the platform or a current dependency, then write the smallest version that works. |
+| `disclosure.md` | Rules for what is committed and posted to GitHub and GitLab: proofread it, strip any Claude header, footer or trailer the harness added, and end pull request descriptions with an AI-assistance disclosure line instead. |
+| `build-less.md` | Rules for building: the working agreement once an idea is decided (say it back, recommend, then execute and report), and for adding code, check whether it needs to exist, is already here, or comes from the platform or a current dependency, then write the smallest version that works. |
 | `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository and runs the installer. |
 | `cloud/install.sh` | Installs the agents, the four rules files and `cloud/settings.json` into a cloud VM's `~/.claude`. |
 | `cloud/test.sh` | Offline tests for the cloud scripts. Run it after any change; it also checks that `cloud/files.txt` lists every agent, which the last fetch route depends on. |
