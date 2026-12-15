@@ -1,6 +1,6 @@
 ## Skills
 
-A skill's description is easy to skim past, so these triggers are rules. Check each request against the table below, and against the available-skills list for anything the table does not cover (a file format, a vendor, a service, a kind of review). When a skill matches and is listed, call it with the Skill tool as your first action: before replying, searching, reading code or asking a question. Do not decide the task is too small to bother; the skill decides how much of itself to use. If a skill is not in the list, carry on without it. If you think a match does not apply, say so in one line.
+A skill's description is easy to skim past, so these triggers are rules. The table holds the triggers that are easiest to miss; it is not the whole list. Check each request against the table, and also against every skill in the available-skills list. If a skill outside the table looks as if it might be relevant, call it: use your best judgement, and lean towards calling it, because a skill that turns out not to apply costs a few seconds and a missed one costs the work. When a skill matches and is listed, call it with the Skill tool as your first action: before replying, searching, reading code or asking a question. Do not decide the task is too small to bother; the skill decides how much of itself to use. If a skill is not in the list, carry on without it. If you think a match does not apply, say so in one line.
 
 | When | Skill |
 |---|---|
