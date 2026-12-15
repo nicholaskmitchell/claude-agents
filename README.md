@@ -22,8 +22,9 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
 | `mirror.md` | Rules for repositories whose home is GitLab and whose GitHub copy is a mirror: branch, pull request, never push to or merge on GitHub `main`. |
 | `disclosure.md` | Rules for what is committed and posted to GitHub and GitLab: proofread it, strip any Claude header, footer or trailer the harness added, and end pull request descriptions with an AI-assistance disclosure line instead. |
 | `build-less.md` | Rules for building: the working agreement once an idea is decided (say it back, recommend, then execute and report), and for adding code, check whether it needs to exist, is already here, or comes from the platform or a current dependency, then write the smallest version that works. |
+| `skills.md` | Rules for calling skills: a short table of triggers (UI work, building something whose shape is not settled) and the skill each one must call before anything else, because a skill's description alone is easy to skim past. |
 | `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository and runs the installer. |
-| `cloud/install.sh` | Installs the agents, the four rules files and `cloud/settings.json` into a cloud VM's `~/.claude`, and adds Cloudflare's skills plugin. |
+| `cloud/install.sh` | Installs the agents, the five rules files and `cloud/settings.json` into a cloud VM's `~/.claude`, and adds Cloudflare's skills plugin. |
 | `cloud/test.sh` | Offline tests for the cloud scripts. Run it after any change; it also checks that `cloud/files.txt` lists every agent, which the last fetch route depends on. |
 | `bin/check-setup` | Shows what is installed and which model and effort each agent of a session ran on. |
 | `bin/sync-to-repo` | Copies the agents and rules into another repository instead (the alternative cloud route). |
@@ -47,6 +48,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
    @~/projects/claude-agents/mirror.md
    @~/projects/claude-agents/disclosure.md
    @~/projects/claude-agents/build-less.md
+   @~/projects/claude-agents/skills.md
    ```
 
 3. In `~/.claude/settings.json`, make Sonnet the default for delegated agents, give it an effort
@@ -57,7 +59,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
    {
      "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" },
      "modelSettings": { "claude-sonnet-5-5": { "effortLevel": "xhigh" } },
-     "claudeMdExcludes": ["**/.claude/rules/delegation.md", "**/.claude/rules/mirror.md", "**/.claude/rules/disclosure.md", "**/.claude/rules/build-less.md"]
+     "claudeMdExcludes": ["**/.claude/rules/delegation.md", "**/.claude/rules/mirror.md", "**/.claude/rules/disclosure.md", "**/.claude/rules/build-less.md", "**/.claude/rules/skills.md"]
    }
    ```
 
@@ -90,7 +92,7 @@ things, with its network access left at Trusted (the default) or set to Full:
    settings file is not applied in a cloud session.
 2. **Setup script**: paste in the contents of `cloud/setup-script.sh`. When the environment is
    built, it fetches this repository and runs `cloud/install.sh`, which copies the agents to
-   `~/.claude/agents` and the four rules files to `~/.claude/rules/` inside the VM, and merges
+   `~/.claude/agents` and the five rules files to `~/.claude/rules/` inside the VM, and merges
    `cloud/settings.json` into the VM's `~/.claude/settings.json`. That file holds the effort level
    for Sonnet agents that set none, and turns off the attribution lines Claude Code adds to
    commits and pull requests; take the `attribution` block out if you want those lines.

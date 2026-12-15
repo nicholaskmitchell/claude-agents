@@ -7,5 +7,6 @@ delegation.md
 mirror.md
 disclosure.md
 build-less.md
+skills.md
 cloud/install.sh
 cloud/settings.json
