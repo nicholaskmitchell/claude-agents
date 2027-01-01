@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the agents, the rules files and the settings fragment into Claude Code's
+# Install the agents, the rules files, the skills and the settings fragment into Claude Code's
 # configuration directory, and add Cloudflare's skills plugin. This is for a cloud session's VM,
 # where cloud/setup-script.sh runs it when the environment is built. A workstation uses the links
 # in the README instead.
@@ -32,6 +32,7 @@ if [[ -L $cfg/agents || -L $cfg/rules ]]; then
 fi
 
 agents=("$src"/agents/*.md)
+skills=("$src"/skills/*/SKILL.md)
 # the rules files, each followed by a heading that it must contain
 rules=(delegation.md '## Delegation' mirror.md '## Repositories mirrored from GitLab'
        disclosure.md '## AI-assistance disclosure' build-less.md '## Build less' skills.md '## Skills')
@@ -39,21 +40,26 @@ rules=(delegation.md '## Delegation' mirror.md '## Repositories mirrored from Gi
     { echo "$src: agents/*.md or cloud/settings.json is missing" >&2; exit 1; }
 # A proxy can answer a blocked request with status 200 and an error page, which curl -f accepts.
 # Check that each file is what it should be before anything is copied.
-for f in "${agents[@]}"; do
+for f in "${agents[@]}" "${skills[@]}"; do
     [[ $(head -n 1 "$f") == ---* ]] && grep -q '^name: ' "$f" ||
-        { echo "$f: not an agent file (no frontmatter): nothing changed" >&2; exit 1; }
+        { echo "$f: not an agent or skill file (no frontmatter): nothing changed" >&2; exit 1; }
 done
 for ((i = 0; i < ${#rules[@]}; i += 2)); do
     grep -q "^${rules[i + 1]}" "$src/${rules[i]}" 2>/dev/null ||
         { echo "$src/${rules[i]}: missing, or not the rules file it should be: nothing changed" >&2; exit 1; }
 done
+# a skill's scripts can be replaced by an error page too
+for f in "$src"/skills/*/*.sh; do
+    [[ $(head -n 1 "$f" 2>/dev/null) == '#!'* ]] || { echo "$f: not a script: nothing changed" >&2; exit 1; }
+done
 fragment=$(tr -d ' \t\r\n' < "$src/cloud/settings.json")
 [[ $fragment == '{'*'}' ]] ||
     { echo "$src/cloud/settings.json: not a JSON object: nothing changed" >&2; exit 1; }
 
-mkdir -p "$cfg/agents" "$cfg/rules"
+mkdir -p "$cfg/agents" "$cfg/rules" "$cfg/skills"
 cp "${agents[@]}" "$cfg/agents/"
 for ((i = 0; i < ${#rules[@]}; i += 2)); do cp "$src/${rules[i]}" "$cfg/rules/"; done
+for f in "${skills[@]}"; do cp -r "${f%/SKILL.md}" "$cfg/skills/"; done
 rm -f "$cfg/rules/claude-agents-setup-failed.md"
 
 # effort defaults: merged into settings.json, so that whatever is already there is kept

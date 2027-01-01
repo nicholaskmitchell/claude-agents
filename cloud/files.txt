@@ -8,5 +8,7 @@ mirror.md
 disclosure.md
 build-less.md
 skills.md
+skills/gemini/SKILL.md
+skills/gemini/gemini.sh
 cloud/install.sh
 cloud/settings.json

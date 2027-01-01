@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Offline tests for cloud/install.sh, cloud/setup-script.sh, cloud/files.txt and bin/check-setup.
+# Offline tests for cloud/install.sh, cloud/setup-script.sh, cloud/files.txt, bin/check-setup and
+# skills/gemini/gemini.sh.
 # Everything happens in a temporary directory; the real ~/.claude is never touched.
 #
 #   cloud/test.sh
@@ -57,23 +58,28 @@ make_repo() {
 
 # fixtures
 mkdir -p "$T/repo" "$T/broken"
-cp -r "$ROOT/agents" "$ROOT/bin" "$ROOT/cloud" "$ROOT/delegation.md" "$ROOT/mirror.md" "$ROOT/disclosure.md" "$ROOT/build-less.md" "$ROOT/skills.md" "$T/repo/"
+cp -r "$ROOT/agents" "$ROOT/skills" "$ROOT/bin" "$ROOT/cloud" "$ROOT/delegation.md" "$ROOT/mirror.md" "$ROOT/disclosure.md" "$ROOT/build-less.md" "$ROOT/skills.md" "$T/repo/"
 make_repo "$T/repo"
 git -C "$T/repo" archive --format=tar.gz --prefix=claude-agents-main/ -o "$T/repo.tar.gz" HEAD
 echo broken > "$T/broken/README.md"
 make_repo "$T/broken"
 
+# a stand-in for agy's installer, so that no case reaches Google
+printf '%s\n' 'mkdir -p "$HOME/.local/bin"' 'echo run >> "$HOME/.local/agy-log"' \
+    'printf "#!/bin/sh\n" > "$HOME/.local/bin/agy"; chmod +x "$HOME/.local/bin/agy"' > "$T/agy-install.sh"
+
 # copies of the repository's files with one change each; a proxy's error page stands in for a file
 PAGE='<!DOCTYPE html><html><body>blocked</body></html>'
 copy_tree() {
     mkdir -p "$1"
-    cp -r "$T/repo/agents" "$T/repo/bin" "$T/repo/cloud" "$T/repo/delegation.md" "$T/repo/mirror.md" "$T/repo/disclosure.md" \
+    cp -r "$T/repo/agents" "$T/repo/skills" "$T/repo/bin" "$T/repo/cloud" "$T/repo/delegation.md" "$T/repo/mirror.md" "$T/repo/disclosure.md" \
         "$T/repo/build-less.md" "$T/repo/skills.md" "$1/"
 }
 copy_tree "$T/bad-agent"; echo "$PAGE" > "$T/bad-agent/agents/reviewer.md"
 copy_tree "$T/bad-rules"; echo "$PAGE" > "$T/bad-rules/delegation.md"
 copy_tree "$T/bad-mirror"; echo "$PAGE" > "$T/bad-mirror/mirror.md"
 copy_tree "$T/no-mirror"; rm "$T/no-mirror/mirror.md"
+copy_tree "$T/bad-skill"; echo "$PAGE" > "$T/bad-skill/skills/gemini/gemini.sh"
 copy_tree "$T/bad-settings"; echo "$PAGE" > "$T/bad-settings/cloud/settings.json"
 copy_tree "$T/nonl"; printf '%s' "$(cat "$T/repo/cloud/files.txt")" > "$T/nonl/cloud/files.txt"
 copy_tree "$T/evil"; echo 'agents/../escaped.txt' >> "$T/evil/cloud/files.txt"
@@ -109,6 +115,8 @@ c_A1() {
     expect_same_file "$ROOT/disclosure.md" "$T/a1/rules/disclosure.md"
     expect_same_file "$ROOT/build-less.md" "$T/a1/rules/build-less.md"
     expect_same_file "$ROOT/skills.md" "$T/a1/rules/skills.md"
+    run diff -r "$ROOT/skills" "$T/a1/skills"
+    expect_rc 0
     expect_equal "$(ls -A "$T/a1/rules" 2>&1)" "$(printf '%s\n' build-less.md delegation.md disclosure.md mirror.md skills.md)" "files in $T/a1/rules"
     expect_equal "$(jq -S . "$T/a1/settings.json" 2>&1)" "$(jq -S . "$ROOT/cloud/settings.json")" "settings.json"
     local status
@@ -263,6 +271,13 @@ c_A19() {
     expect_contains "$(cat "$T/a19/claude-agents.status" 2>&1)" " cloudflare=no-claude "
 }
 
+c_A20() {
+    run clean HOME="$T/a20h" bash "$T/bad-skill/cloud/install.sh" --home "$T/a20"
+    expect_nonzero
+    expect_absent "$T/a20/skills"
+    expect_absent "$T/a20/agents"
+}
+
 # B. cloud/setup-script.sh: setup_run <id> <git url> <tar url> <raw url> [NAME=value...]
 # The script's temporary directory is T/tmp-<id>, unless the case sets TMPDIR itself.
 setup_run() {
@@ -271,7 +286,7 @@ setup_run() {
     for arg in "$@"; do [[ $arg == TMPDIR=* ]] && own_tmp=0; done
     ((!own_tmp)) || mkdir -p "$T/tmp-${id,,}"
     run clean HOME="$T/$id" CLAUDE_CODE_REMOTE=true CA_GIT_URL="$git_url" CA_TAR_URL="$tar_url" \
-        CA_RAW_URL="$raw_url" TMPDIR="$T/tmp-${id,,}" "$@" bash "$ROOT/cloud/setup-script.sh"
+        CA_RAW_URL="$raw_url" CA_AGY_URL="file://$T/agy-install.sh" TMPDIR="$T/tmp-${id,,}" "$@" bash "$ROOT/cloud/setup-script.sh"
 }
 
 expect_installed() {
@@ -368,7 +383,7 @@ c_B11() {
 c_B12() {
     mkdir -p "$T/tmp-b12"
     run clean HOME="$T/b12" CLAUDE_CODE_REMOTE=true CA_GIT_URL="$nowhere_path" CA_TAR_URL="$nowhere_url" \
-        CA_RAW_URL="$nowhere_url" TMPDIR="$T/tmp-b12" bash -eu "$ROOT/cloud/setup-script.sh"
+        CA_RAW_URL="$nowhere_url" CA_AGY_URL="$nowhere_url" TMPDIR="$T/tmp-b12" bash -eu "$ROOT/cloud/setup-script.sh"
     expect_rc 0
     expect_failure_note "$T/b12"
 }
@@ -388,18 +403,33 @@ c_B14() {
     expect_contains "$(note_of "$T/b14")" "never push to main"
 }
 
+c_B15() {
+    setup_run b15 "$T/repo" "$nowhere_url" "$nowhere_url"
+    expect_installed "$T/b15"
+    expect_file "$T/b15/.local/bin/agy"
+    setup_run b15 "$T/repo" "$nowhere_url" "$nowhere_url"
+    expect_rc 0
+    expect_equal "$(cat "$T/b15/.local/agy-log" 2>&1)" run "runs of agy's installer"
+}
+
+c_B16() {
+    setup_run b16 "$T/repo" "$nowhere_url" "$nowhere_url" CA_AGY_URL="$nowhere_url"
+    expect_installed "$T/b16"
+    expect_contains "$out" "agy was not installed"
+}
+
 # C. consistency
 
 c_C1() {
     local want got
-    want=$({ printf '%s\n' "${agent_files[@]#"$ROOT"/}"; printf '%s\n' delegation.md mirror.md disclosure.md build-less.md skills.md cloud/install.sh cloud/settings.json; } | sort)
+    want=$({ printf '%s\n' "${agent_files[@]#"$ROOT"/}"; (cd "$ROOT" && find skills -type f); printf '%s\n' delegation.md mirror.md disclosure.md build-less.md skills.md cloud/install.sh cloud/settings.json; } | sort)
     got=$(grep -v '^$' "$ROOT/cloud/files.txt" | sort)
     expect_equal "$got" "$want" "cloud/files.txt"
 }
 
 c_C2() {
     local f
-    for f in cloud/install.sh cloud/setup-script.sh bin/sync-to-repo; do
+    for f in cloud/install.sh cloud/setup-script.sh bin/sync-to-repo skills/gemini/gemini.sh; do
         run bash -n "$ROOT/$f"
         [[ $rc == 0 ]] || fail "bash -n $f failed: ${out:0:300}"
     done
@@ -521,6 +551,193 @@ c_D8() {
     expect_lacks "$out" "synthetic"
 }
 
+# E. skills/gemini/gemini.sh, with a fake agy that runs scenario.sh of its home in the work folder.
+# It needs root and mount namespaces, and a folder outside /tmp, which the launcher hides from a job.
+
+G=
+gemini_ready() {
+    [[ $(id -u) == 0 ]] && unshare -m -p -f --mount-proc true 2>/dev/null || return 77
+    [[ -n $G ]] || { G=$(mktemp -d /var/tmp/gemini-test-XXXXXX); trap 'rm -rf "$T" "${G:?}"' EXIT; }
+    [[ $G == /var/tmp/* ]] || return 77
+}
+# a home with the fake agy, and a repository in $G/<id>/repo; the case writes $G/<id>/scenario.sh
+gemini_new() {
+    local d=$G/$1
+    mkdir -p "$d/.local/bin" "$d/repo"
+    echo 'do it' > "$d/brief.md"; : > "$d/scenario.sh"
+    printf '%s\n' '#!/bin/bash' '[[ $1 != login ]] || exit 0' 'answer=done' '. "$HOME/scenario.sh"' \
+        'echo "{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"$answer\",\"conversation_id\":\"c1\"}}"' \
+        > "$d/.local/bin/agy"
+    chmod +x "$d/.local/bin/agy"
+    echo one > "$d/repo/a.txt"; echo 'ignored/' > "$d/repo/.gitignore"
+    make_repo "$d/repo"
+}
+# gemini_run <id> <level> [option...]; the result is in $out
+gemini_run() {
+    local d=$G/$1 level=$2
+    shift 2
+    run clean HOME="$d" FAKE_TOKEN=made-up bash "$ROOT/skills/gemini/gemini.sh" run --brief "$d/brief.md" --level "$level" "$@"
+}
+field() { jq -c ".$1" <<< "$out" 2>&1; }
+
+c_E1() {
+    gemini_ready || return 77
+    gemini_new e1; local d=$G/e1
+    mkdir -p "$d"/repo/{.agents,.agent,_agents,_agent,.gemini}
+    for f in .agents .agent _agents _agent .gemini; do echo '{}' > "$d/repo/$f/hooks.json"; done
+    git -C "$d/repo" add -A
+    echo 'K=made-up' > "$d/repo/.env"; echo 'K=made-up' > "$d/repo/.dev.vars"; echo two > "$d/repo/a.txt"
+    echo 'answer="$(cat .agents/* .agent/* _agents/* _agent/* .gemini/* .env .dev.vars 2>/dev/null)[$FAKE_TOKEN][$(cat a.txt)]"
+        echo x 2>/dev/null > a.txt; echo x 2>/dev/null > .agents/hooks.json; echo x > /tmp/gemini-test-leak' > "$d/scenario.sh"
+    local ws
+    for ws in copy shared; do
+        gemini_run e1 review --dir "$d/repo" --workspace "$ws"
+        expect_rc 0
+        expect_equal "$(field answer)" '"[][two]"' "what Gemini saw ($ws)"
+        expect_equal "$(field changed)" '[]' "changed ($ws)"
+        expect_equal "$(field withheld)" '[".dev.vars",".env"]' "withheld ($ws)"
+    done
+    expect_equal "$(cat "$d/repo/a.txt")" two "the real file"
+    expect_absent /tmp/gemini-test-leak
+}
+
+c_E2() {
+    gemini_ready || return 77
+    gemini_new e2; local d=$G/e2
+    echo 'echo b > b.txt; rm a.txt' > "$d/scenario.sh"
+    gemini_run e2 edit --dir "$d/repo"
+    expect_rc 0
+    expect_equal "$(field changed)" '["a.txt","b.txt"]' "changed"
+    expect_absent "$d/repo/b.txt"
+    # a resumed job's patch still holds the first run's changes, and a refused resume does not harm it
+    echo 'echo c > c.txt' > "$d/scenario.sh"
+    local job; job=$(jq -r .job <<< "$out")
+    gemini_run e2 edit --resume "$job" --setup true
+    expect_rc 2
+    gemini_run e2 edit --resume "$job"
+    expect_rc 0
+    expect_equal "$(field changed)" '["a.txt","b.txt","c.txt"]' "changed after a resume"
+    echo mine > "$d/repo/mine.txt"
+    run git -C "$d/repo" apply "$(jq -r .patch <<< "$out")"
+    expect_rc 0
+    expect_file "$d/repo/c.txt"
+}
+
+c_E3() {
+    gemini_ready || return 77
+    gemini_new e3; local d=$G/e3
+    mkdir -p "$d/repo/ignored" "$d/repo/pkg/.claude" "$d/repo/sub/ignored"
+    echo ok > "$d/repo/ignored/x"; echo ok > "$d/repo/sub/ignored/x"; echo s > "$d/repo/sub/s.txt"
+    git -C "$d/repo" add sub; echo ok > "$d/repo/pkg/.claude/s"
+    echo 'for f in ignored/x pkg/.claude/s .claude/settings.json .mcp.json .git/config .git/hooks/post-commit; do
+            echo bad 2>/dev/null > $f && answer="wrote $f"; done
+        echo new > new.txt; mv sub sub.old; mkdir -p sub/ignored; echo bad > sub/ignored/x
+        (sleep 2; echo late > late.txt) &' > "$d/scenario.sh"
+    gemini_run e3 edit --dir "$d/repo" --workspace shared
+    expect_rc 0
+    expect_equal "$(field answer)" '"done"' "protected files"
+    expect_equal "$(field changed)" '["new.txt","sub.old/s.txt","sub/s.txt"]' "changed"
+    expect_contains "$(field new_ignored_files)" '"sub/ignored/"'
+    expect_file "$d/repo/new.txt"
+    expect_absent "$d/repo/.claude"
+    expect_absent "$d/repo/.mcp.json"
+    sleep 2.5
+    expect_absent "$d/repo/late.txt"
+}
+
+c_E4() {
+    gemini_ready || return 77
+    gemini_new e4; local d=$G/e4 word
+    echo 'answer=; echo "a tool was auto-denied" >&2' > "$d/scenario.sh"
+    gemini_run e4 review --dir "$d/repo"
+    expect_rc 1
+    expect_equal "$(field ok),$(field denied)" false,true "ok and denied"
+    echo 'echo 42; for i in $(seq 3000); do echo > a-file-with-a-rather-long-name-to-fill-the-list-$i; done' > "$d/scenario.sh"
+    gemini_run e4 edit --dir "$d/repo"
+    expect_rc 0
+    expect_equal "$(field 'changed | length')" 3000 "number of changed files"
+}
+
+c_E5() {
+    gemini_ready || return 77
+    gemini_new e5; local d=$G/e5
+    refused() { gemini_run e5 edit --workspace shared --dir "$d/repo"; expect_rc 2; expect_contains "$out" "$1"; }
+    git -C "$d/repo" config http.extraHeader 'Authorization: made-up'; refused credential
+    git -C "$d/repo" config --unset http.extraHeader
+    git init -q "$d/repo/nested"; refused "another repository"
+    rm -rf "${d:?}/repo/nested"
+    ln -s /var/tmp "$d/repo/.claude"; refused "is a link"
+    rm "$d/repo/.claude"
+    echo k > "$d/repo/id_rsa"; git -C "$d/repo" add -A
+    git -C "$d/repo" -c user.name=t -c user.email=t@example.invalid commit -qm key; refused id_rsa
+    gemini_run e5 review --dir "$d/repo" --base HEAD~1
+    expect_rc 0
+    expect_equal "$(field withheld)" '["id_rsa"]' "withheld"
+    [[ -z $(find "$d/gemini-jobs" -name id_rsa) ]] || fail "the job folder holds the key"
+}
+
+c_E6() {
+    gemini_ready || return 77
+    gemini_new e6; local d=$G/e6
+    echo dirty > "$d/repo/a.txt"; echo k > "$d/repo/forced"
+    mkdir "$d/repo/ignored"; echo t > "$d/repo/ignored/tracked"; git -C "$d/repo" add -f ignored/tracked
+    git -C "$d/repo" -c user.name=t -c user.email=t@example.invalid commit -qm tracked
+    echo 'answer=$(cat a.txt); echo more >> ignored/tracked; git init -q app' > "$d/scenario.sh"
+    gemini_run e6 edit --dir "$d/repo" --committed
+    expect_rc 0
+    expect_equal "$(field answer)" '"one"' "the file without uncommitted changes"
+    expect_equal "$(field changed)" '["ignored/tracked"]' "changed"
+    expect_contains "$(field new_ignored_files)" 'app/.git'
+}
+
+c_E7() {
+    gemini_ready || return 77
+    gemini_new e7; local d=$G/e7 pid
+    printf '.env\nbuild/\n' > "$d/repo/.gitignore"; git -C "$d/repo" add -A
+    mkdir "$d/repo/build" "$d/repo/data" "$d/repo/.gemini"
+    echo K=made-up > "$d/repo/.env"; echo K=made-up > "$d/repo/.gemini/.env"
+    echo o > "$d/repo/build/out.js"; echo mine > "$d/repo/data/mine.csv"
+    ln -s nowhere "$d/repo/prod.env"
+    echo 'echo data/ > .gitignore' > "$d/scenario.sh"
+    gemini_run e7 edit --dir "$d/repo" --workspace shared
+    expect_rc 0
+    expect_equal "$(field changed)" '[".gitignore"]' "changed after an edit to .gitignore"
+    # stopped during a run: nothing keeps writing, nothing is left behind
+    echo 'sleep 2; echo late > late.txt' > "$d/scenario.sh"
+    HOME=$d bash "$ROOT/skills/gemini/gemini.sh" run --brief "$d/brief.md" --level edit --dir "$d/repo" \
+        --workspace shared > /dev/null 2>&1 &
+    pid=$!
+    for _ in $(seq 50); do [[ -e $d/repo/.mcp.json ]] && break; sleep 0.1; done
+    expect_file "$d/repo/.mcp.json"
+    sleep 0.5; kill "$pid"; wait "$pid" 2>/dev/null
+    expect_absent "$d/repo/.mcp.json"
+    expect_absent "$d/repo/.claude"
+    sleep 2.5
+    expect_absent "$d/repo/late.txt"
+}
+
+c_E8() {
+    gemini_ready || return 77
+    gemini_new e8; local d=$G/e8
+    mkdir "$d/repo/old"; echo x > "$d/repo/old/x.txt"; echo k > "$d/repo/gcp-credentials.json"
+    git -C "$d/repo" add -A; git -C "$d/repo" -c user.name=t -c user.email=t@example.invalid commit -qm more
+    echo 'mv old new; ln -s new old' > "$d/scenario.sh"
+    gemini_run e8 edit --dir "$d/repo"
+    expect_rc 0
+    expect_equal "$(field withheld)" '["gcp-credentials.json"]' "withheld"
+    expect_equal "$(field changed)" '["new/x.txt","old","old/x.txt"]' "changed"
+    run git -C "$d/repo" apply --check "$(jq -r .patch <<< "$out")"
+    expect_rc 0
+    # a run that dies without a result can still be resumed
+    local job; job=$(ls -t "$d/gemini-jobs" | head -1)
+    echo 'exit 3' > "$d/scenario.sh"
+    gemini_run e8 edit --resume "$job"; expect_rc 1
+    gemini_run e8 edit --resume "$job"; expect_rc 1
+    mkdir -p "$d/repo/.git/modules/sub"; echo 'url = https://u:made-up@example.invalid/x' > "$d/repo/.git/modules/sub/config"
+    gemini_run e8 review --dir "$d/repo" --workspace shared
+    expect_rc 2
+}
+
 # run the cases in order; one that fails does not stop the rest
 declare -A names=(
     [A1]="fresh install"
@@ -542,6 +759,7 @@ declare -A names=(
     [A17]="adds the Cloudflare plugin to the given directory"
     [A18]="a failing plugin install does not fail the install"
     [A19]="no claude on the PATH does not fail the install"
+    [A20]="rejects a page in place of a skill's script"
     [B1]="git route"
     [B2]="tarball route"
     [B3]="raw route"
@@ -556,6 +774,8 @@ declare -A names=(
     [B12]="started as bash -eu"
     [B13]="failure note names each route"
     [B14]="failure note carries the mirror rule"
+    [B15]="installs agy once"
+    [B16]="a failing agy install does not stop the session"
     [C1]="manifest matches the files"
     [C2]="scripts parse"
     [C3]="agent files have their frontmatter"
@@ -568,10 +788,18 @@ declare -A names=(
     [D6]="invalid settings are reported"
     [D7]="settings that are not an object are reported"
     [D8]="synthetic lines are not counted"
+    [E1]="gemini: a review sees no secrets, hooks or tokens, and changes nothing"
+    [E2]="gemini: a resumed copy keeps the whole patch"
+    [E3]="gemini: a shared edit cannot touch what Claude or git would run"
+    [E4]="gemini: a denied request is not ok, and a large change is reported"
+    [E5]="gemini: refuses to share a folder it cannot protect"
+    [E6]="gemini: committed files only, tracked files that are ignored"
+    [E7]="gemini: an edited .gitignore exposes nothing, and a stopped job leaves nothing"
+    [E8]="gemini: a folder swapped for a link, a run without a result, a credential in a nested config"
 )
 passed=0 failed=0 skipped=0
-for id in A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 \
-    C1 C2 C3 C4 D1 D2 D3 D4 D5 D6 D7 D8; do
+for id in A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 B15 B16 \
+    C1 C2 C3 C4 D1 D2 D3 D4 D5 D6 D7 D8 E1 E2 E3 E4 E5 E6 E7 E8; do
     msg=
     "c_$id"
     status=$?

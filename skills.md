@@ -21,6 +21,7 @@ A skill's description is easy to skim past, so these triggers are rules. The tab
 | A .docx, .pdf, .pptx, .xlsx, .odt or Anki deck | `docx`, `pdf`, `pptx`, `xlsx`, `odt` or `anki` |
 | The Claude or Anthropic API or SDK | `claude-api` |
 | Research that needs several sources compared | `deep-research` |
+| I ask for Gemini, or for a second opinion from another model; before any use of `agy` | `gemini` |
 | The origin of a word | `etymology-explorer` |
 
 `brainstorming` is for deciding what to make. It does not apply to thinking out loud about ideas, philosophy or how something works: there, engage with me directly and call no skill. It also does not apply to small, reversible tasks (a fix, a rename, a one-file change); do those and say what you did.

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Setup script for a Claude Code cloud environment: paste it into the environment's
-# "Setup script" field. It installs the agents and the rules from
-# https://gitlab.com/nicholaskmitchell/claude-agents into the VM's ~/.claude.
+# "Setup script" field. It installs the agents, the rules and the
+# skills from https://gitlab.com/nicholaskmitchell/claude-agents into the VM's ~/.claude, and
+# Google's agy command, which the gemini skill uses.
 #
-# rev: 4
+# rev: 5
 # The environment runs this script again only when its text changes, or after about a week.
 # Change the number above to pick up changes to the repository straight away.
 
@@ -18,6 +19,7 @@ repo=nicholaskmitchell/claude-agents
 git_url=${CA_GIT_URL:-https://gitlab.com/$repo.git}
 tar_url=${CA_TAR_URL:-https://gitlab.com/$repo/-/archive/main/claude-agents-main.tar.gz}
 raw_url=${CA_RAW_URL:-https://gitlab.com/$repo/-/raw/main}
+agy_url=${CA_AGY_URL:-https://antigravity.google/cli/install.sh}
 cfg=${CLAUDE_CONFIG_DIR:-${HOME:-/root}/.claude}
 why=
 tmp=$(mktemp -d 2>/dev/null) || tmp=
@@ -72,6 +74,12 @@ not write anything into ~/.claude. If you are a subagent, do not report the fail
 above still applies to you.
 EOF
     echo "claude-agents: setup failed (exit codes:${why:- not recorded}); sessions will be told" >&2
+fi
+# Google's Antigravity CLI (agy). Signing in is done later, by hand, in each session. A failure here
+# is reported and never stops the session.
+if [[ -n $tmp && ! -x ${HOME:-/root}/.local/bin/agy ]]; then
+    get "$agy_url" -o "$tmp/agy.sh" && timeout -k 5 60 bash "$tmp/agy.sh" </dev/null >/dev/null ||
+        echo "claude-agents: agy was not installed" >&2
 fi
 [[ -n $tmp ]] && rm -rf "$tmp"
 exit 0

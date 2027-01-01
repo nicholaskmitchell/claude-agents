@@ -23,8 +23,9 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
 | `disclosure.md` | Rules for what is committed and posted to GitHub and GitLab: proofread it, strip any Claude header, footer or trailer the harness added, and end pull request descriptions with an AI-assistance disclosure line instead. |
 | `build-less.md` | Rules for building: the working agreement once an idea is decided (say it back, recommend, then execute and report), and for adding code, check whether it needs to exist, is already here, or comes from the platform or a current dependency, then write the smallest version that works. |
 | `skills.md` | Rules for calling skills: a table of triggers (UI work, building something whose shape is not settled, bugs, finishing work, file formats, Cloudflare and AWS, and so on) and the skill each one must call before anything else, because a skill's description alone is easy to skim past. It also lists the skills that are not to be called unprompted because they clash with the other rules files. |
-| `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository and runs the installer. |
-| `cloud/install.sh` | Installs the agents, the five rules files and `cloud/settings.json` into a cloud VM's `~/.claude`, and adds Cloudflare's skills plugin. |
+| `skills/gemini/` | Skill and launcher for handing a job to Gemini through Google's `agy` command: Claude picks the workspace and the permissions, and the launcher contains the job. Cloud sessions only. |
+| `cloud/setup-script.sh` | Setup script for a cloud environment; fetches this repository, runs the installer and installs `agy`. |
+| `cloud/install.sh` | Installs the agents, the five rules files, the skills and `cloud/settings.json` into a cloud VM's `~/.claude`, and adds Cloudflare's skills plugin. |
 | `cloud/test.sh` | Offline tests for the cloud scripts. Run it after any change; it also checks that `cloud/files.txt` lists every agent, which the last fetch route depends on. |
 | `bin/check-setup` | Shows what is installed and which model and effort each agent of a session ran on. |
 | `bin/sync-to-repo` | Copies the agents and rules into another repository instead (the alternative cloud route). |
@@ -92,7 +93,8 @@ things, with its network access left at Trusted (the default) or set to Full:
    settings file is not applied in a cloud session.
 2. **Setup script**: paste in the contents of `cloud/setup-script.sh`. When the environment is
    built, it fetches this repository and runs `cloud/install.sh`, which copies the agents to
-   `~/.claude/agents` and the five rules files to `~/.claude/rules/` inside the VM, and merges
+   `~/.claude/agents`, the five rules files to `~/.claude/rules/` and the skills to
+   `~/.claude/skills/` inside the VM, and merges
    `cloud/settings.json` into the VM's `~/.claude/settings.json`. That file holds the effort level
    for Sonnet agents that set none, and turns off the attribution lines Claude Code adds to
    commits and pull requests; take the `attribution` block out if you want those lines.
@@ -104,6 +106,10 @@ things, with its network access left at Trusted (the default) or set to Full:
    registers Cloudflare's MCP server, but that one signs in through a browser, which a cloud session
    does not have, so its tools stay unavailable. A failure here does not fail the install; it shows
    as `cloudflare=failed` (or `no-claude`) in `~/.claude/claude-agents.status`.
+
+   Last, it runs Google's own installer for `agy`, the command the `gemini` skill uses. Nothing
+   signs in at this point: each new session asks you to sign in the first time it needs Gemini.
+   Never put agy's sign-in file in the script or in this repository, which is public.
 
 The environment keeps the result for about a week and runs the script again only when its text
 changes. To pick up a change sooner: push it to GitLab, wait two minutes
