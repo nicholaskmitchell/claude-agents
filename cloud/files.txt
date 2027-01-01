@@ -10,5 +10,6 @@ build-less.md
 skills.md
 skills/gemini/SKILL.md
 skills/gemini/gemini.sh
+skills/gemini/approved-skills.txt
 cloud/install.sh
 cloud/settings.json

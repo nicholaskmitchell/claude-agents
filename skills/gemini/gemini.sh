@@ -3,7 +3,7 @@
 #
 #   gemini.sh run --brief FILE --level review|edit [--workspace copy|shared] [--dir REPO]
 #                 [--base REF] [--committed] [--setup CMD] [--sites a.com,b.org]
-#                 [--model NAME] [--timeout 25m]
+#                 [--skills FOLDER,FOLDER] [--model NAME] [--timeout 25m]
 #   gemini.sh run --brief FILE --level review|edit --resume JOB
 #   gemini.sh login          print a sign-in link, and wait five minutes for its code
 #   gemini.sh code CODE      pass the code to the waiting sign-in
@@ -15,6 +15,9 @@ PATH=$HOME/.local/bin:$PATH   # where agy's installer puts it
 
 jobs=$HOME/gemini-jobs
 agy_home=$HOME/.gemini/antigravity-cli
+agy_skills=$HOME/.gemini/config/skills
+claude_home=$(realpath -m "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")
+approved=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/approved-skills.txt
 die() { echo "gemini: $1" >&2; exit "${2:-2}"; }
 
 # Each sign-in has its own folder; "current" names the newest.
@@ -60,6 +63,26 @@ files_only() { (cd "$1" && while IFS= read -rd '' f; do
     d=$f; while [[ $d == */* ]]; do d=${d%/*}; [[ ! -L $d ]] || continue 2; done
     printf '%s\0' "$f"
 done); }
+# A skill is private if its SKILL.md has this line. A repository that holds one, in any file, branch or stash,
+# is refused whole: picking out the private parts would miss older, renamed and unmarked versions.
+private_mark='^[[:space:]]*<!-- sharing: claude-only -->[[:space:]]*$'
+marked_in() { # GIT FOLDER: where its index and history hold a mark; fails if git cannot read them
+    local path=':(top,glob,icase)**/SKILL.md' fetched
+    git --git-dir="$1" --work-tree="$repo" grep --cached -laE "$private_mark" -- "$path"
+    (($? < 2)) || return 1
+    fetched=$(cut -f 1 "$(git --git-dir="$1" --work-tree="$repo" rev-parse --path-format=absolute --git-path FETCH_HEAD)" 2>/dev/null)
+    # shellcheck disable=SC2086
+    git --git-dir="$1" --work-tree="$repo" -c log.showRoot=true log --all --reflog --diff-merges=separate --text --no-renames --format='commit %h' \
+        -G"$private_mark" $fetched -- "$path"
+}
+refuse_private() {
+    local held
+    held=$(find "$repo" -name .git -prune -o -iname SKILL.md -xtype f -exec grep -laE "$private_mark" {} + 2>&1
+        # every git folder: the repository's own, nested ones, bare ones and those of removed submodules
+        find "$repo" -name .git -print0 -o -path '*/objects/pack' -exec test -f '{}/../../HEAD' \; -printf '%h\0' | sed -z 's#/objects$##' | sort -zu |
+            while IFS= read -rd '' f; do marked_in "$f" 2>&1 || echo "git cannot read all of $f"; done)
+    [[ -z $held ]] || die "this repository may hold a private skill, so Gemini cannot work in it: ${held%%$'\n'*}"
+}
 json_list() { jq -Rs 'split("\u0000") | map(select(. != ""))'; }
 
 # The tree of the work folder's tracked and untracked files, without the ignored ones. Its objects go to
@@ -148,27 +171,50 @@ clean_up() {
     ((!made_mcp)) || rm -f -- "$work/.mcp.json"
 }
 
+# Put approved skills in the job folder. Each is checked again every time, because skills change.
+add_skills() { # FOLDER,FOLDER
+    local s id
+    local -a folders
+    IFS=, read -ra folders <<<"$1"
+    for s in "${folders[@]}"; do
+        s=$(realpath -e -- "$s" 2>/dev/null) && [[ -f $s/SKILL.md ]] || die "--skills takes skill folders, and one of them has no SKILL.md"
+        id=$(sed -n 's#^.*/\([^/]*\)/skills/\([^/]*\)$#\1/\2#p' <<<"$s")
+        [[ -n $id && $s == "$claude_home"/* ]] || die "$s is not an installed plugin's skill"
+        skill_allowed "$id"
+        [[ -z $(find "$s" -type l -print -quit) ]] || die "the skill $id holds a link"
+        ! grep -rqE "$private_mark" "$s" || die "the skill $id is marked as private"
+        (cd "$s" && find . -type f -printf '%P\0') >"$job/skill-files"
+        [[ -z $(secrets_in "$s" "$job/skill-files" | tr '\0' ' ') ]] || die "the skill $id holds something that looks secret"
+        cp -r "$s" "$job/skills/" && echo "$id" >>"$job/skills.txt" || die "could not copy the skill $id"
+    done
+}
+skill_allowed() {
+    awk -v id="$1" -v level="$level" '$1 == id { for (i = 2; i <= NF; i++) if ($i == level) ok = 1 } END { exit !ok }' "$approved" ||
+        die "the skill $1 is not approved for --level $level; see $approved"
+}
+
 run() {
-    local brief='' level='' ws='' dir='' base='' committed=0 setup='' sites='' model=gemini-4-neon-high limit=25m resume=''
+    local brief='' level='' ws='' dir='' base='' committed=0 setup='' sites='' skills='' model=gemini-4-neon-high limit=25m resume=''
     while (($#)); do
         [[ $1 != --committed ]] || { committed=1; shift; continue; }
         (($# > 1)) || die "$1 needs a value"
         case $1 in
             --brief) brief=$2 ;; --level) level=$2 ;; --workspace) ws=$2 ;; --dir) dir=$2 ;;
-            --base) base=$2 ;; --setup) setup=$2 ;; --sites) sites=$2 ;; --model) model=$2 ;;
+            --base) base=$2 ;; --setup) setup=$2 ;; --sites) sites=$2 ;; --skills) skills=$2 ;; --model) model=$2 ;;
             --timeout) limit=$2 ;; --resume) resume=$2 ;;
             *) die "unknown option $1" ;;
         esac
         shift 2
     done
     [[ $level == review || $level == edit ]] || die "--level is review or edit"
-    [[ -z $resume || -z $ws$dir$base$setup && $committed == 0 ]] ||
-        die "--resume keeps the job's own folder, so it takes no --workspace, --dir, --base, --committed or --setup"
+    [[ -z $resume || -z $ws$dir$base$setup$skills && $committed == 0 ]] ||
+        die "--resume keeps the job's own folder and skills, so it takes no --workspace, --dir, --base, --committed, --setup or --skills"
     ws=${ws:-copy}
     [[ $ws == copy || $ws == shared ]] || die "--workspace is copy or shared"
     [[ $ws == copy || -z $base$setup && $committed == 0 ]] || die "--base, --committed and --setup are for --workspace copy"
     [[ -s $brief ]] || die "--brief needs a file that is not empty"
     (($(wc -c <"$brief") < 100000)) || die "the brief is over 100 kB; name files in it instead of pasting them"
+    ! grep -qE -e "$secret_text" -e "$private_mark" "$brief" || die "the brief holds a secret or a private skill"
     [[ -z $sites || $sites =~ ^[a-z0-9.-]+\.[a-z]+(,[a-z0-9.-]+\.[a-z]+)*$ ]] ||
         die "--sites takes host names, such as pypi.org,files.pythonhosted.org"
     command -v agy >/dev/null || die "agy is not installed"
@@ -183,15 +229,29 @@ run() {
         repo=$(jq -r .repo "$job/meta.json"); ws=$(jq -r .workspace "$job/meta.json")
         conversation=$(jq -r '.conversation // empty' "$job/result.json")
         [[ -n $conversation ]] || die "job $resume has no conversation to resume"
+        refuse_private
     else
         repo=$(git -C "${dir:-.}" rev-parse --show-toplevel 2>/dev/null) || die "${dir:-.} is not in a git repository"
         # where this work left the base, so that later commits there do not show up as deletions
         base=$(git -C "$repo" merge-base "${base:-HEAD}" HEAD 2>/dev/null) || die "no common commit with ${base:-HEAD}"
+        refuse_private
         job=$(mktemp -d "$jobs/$(date +%m%d-%H%M%S)-XXXX") || die "cannot write to $jobs"
         jq -n --arg repo "$repo" --arg workspace "$ws" '$ARGS.named' >"$job/meta.json"
     fi
-    mkdir -p "$job/brain" "$job/conversations" "$job/objects" "$job/none"
+    local own
+    for own in "$claude_home" "$HOME/.claude" "$HOME/.claude.json"; do
+        own=$(realpath -m "$own")
+        [[ $repo/ != "$own"/* && $own != "$repo"/* ]] || die "Gemini cannot work in a folder that is or holds Claude's own files"
+    done
+    mkdir -p "$job/brain" "$job/conversations" "$job/objects" "$job/none" "$job/skills"
+    touch "$job/skills.txt"
     : >"$job/empty"; : >"$job/mask"; : >"$job/left-out"
+    if [[ -z $skills ]]; then
+        local id
+        while read -r id; do skill_allowed "$id"; done <"$job/skills.txt"   # a resume may ask for another level
+    else
+        add_skills "$skills"
+    fi
     if [[ $ws == shared ]]; then
         work=$repo
         check_shared
@@ -245,17 +305,19 @@ How this run works:
 - $scope
 - $net Do not commit, push or post anything.
 - Never ask to bypass the sandbox: nobody can approve it, and asking ends the run. If something is refused, say so and carry on with the rest.$hidden"
+    [[ ! -s $job/skills.txt ]] || prompt+="
+- Use these skills where they fit: $(sed 's#.*/##' "$job/skills.txt" | paste -sd, | sed 's/,/, /g'). The task above wins if they disagree."
     settings=$(jq -cn --arg s "$sites" '{enableTerminalSandbox: true, toolPermission: "proceed-in-sandbox",
         permissions: {allow: ($s | split(",") | map(select(. != "") | "read_url(\(.))"))}}')
-    mkdir -p "$agy_home/brain" "$agy_home/conversations"
+    mkdir -p "$agy_home/brain" "$agy_home/conversations" "$agy_skills"
     [[ -z $resume ]] || mv "$job/result.json" "$job/result-$(date +%s).json"
     start=$SECONDS
-    # Hide the repository's agy hooks (they run outside the sandbox), the secrets, other jobs' transcripts
-    # and the real /tmp. Tokens in the environment stay out because of env -i. The process namespace ends
+    # Hide the repository's agy hooks (they run outside the sandbox), the secrets, other jobs' transcripts,
+    # Claude's own folder (skills, transcripts, settings) and the real /tmp. Tokens in the environment stay out because of env -i. The process namespace ends
     # everything Gemini started when agy ends, and the lock stays held until then.
     # shellcheck disable=SC2016
     unshare -m -p -f --kill-child --mount-proc bash -c '
-        set -e; job=$1 work=$2 agy_home=$3; shift 3
+        set -e; job=$1 work=$2 agy_home=$3 agy_skills=$4 claude_home=$5; shift 5
         while IFS= read -rd "" f; do
             [[ ! -f $work/$f ]] || { mount --bind "$job/empty" "$work/$f"; mount -o remount,ro,bind "$work/$f"; }
         done <"$job/mask"
@@ -265,12 +327,27 @@ How this run works:
         for d in .agents .agent _agents _agent .gemini; do
             [[ ! -d $work/$d ]] || { mount --bind "$job/none" "$work/$d"; mount -o remount,ro,bind "$work/$d"; }
         done
+        mount --bind "$job/skills" "$agy_skills"; mount -o remount,ro,bind "$agy_skills"
         for d in brain conversations; do mount --bind "$job/$d" "$agy_home/$d"; done
+        for d in "$claude_home" "$HOME/.claude"; do
+            [[ ! -d $d ]] || { mount --bind "$job/none" "$d"; mount -o remount,ro,bind "$d"; }
+        done
+        [[ ! -f $HOME/.claude.json ]] || { mount --bind "$job/empty" "$HOME/.claude.json"; mount -o remount,ro,bind "$HOME/.claude.json"; }
+        # Claude Code saves .claude.json by replacing it, which drops a mount on the file itself. So the home
+        # folder is rebuilt without that name.
+        mount --rbind "$HOME" /tmp; mount -t tmpfs -o mode=700 tmpfs "$HOME"; shopt -s dotglob nullglob
+        for f in /tmp/*; do
+            n=$HOME/${f##*/}
+            if [[ ${f##*/} == .claude.json* ]]; then continue
+            elif [[ -L $f ]]; then cp -P "$f" "$n"
+            elif [[ -d $f ]]; then mkdir "$n"; mount --rbind "$f" "$n"
+            elif [[ -f $f ]]; then : >"$n"; mount --bind "$f" "$n"; fi
+        done
         mount -t tmpfs -o mode=1777 tmpfs /tmp
         cd "$work"
         exec env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 HTTPS_PROXY="${HTTPS_PROXY:-}" NO_PROXY=localhost,127.0.0.1 \
             SSL_CERT_FILE="${SSL_CERT_FILE:-}" agy --no-server "$@"
-    ' _ "$job" "$work" "$agy_home" -p "$prompt" --model "$model" --mode accept-edits --settings "$settings" \
+    ' _ "$job" "$work" "$agy_home" "$agy_skills" "$claude_home" -p "$prompt" --model "$model" --mode accept-edits --settings "$settings" \
         --output-format stream-json --print-timeout "$limit" ${conversation:+--conversation "$conversation"} \
         </dev/null >"$job/events.ndjson" 2>"$job/stderr.txt" &
     child=$!
@@ -287,7 +364,7 @@ How this run works:
         --argjson exit "$rc" --argjson seconds "$((SECONDS - start))" --arg job "${job##*/}" --arg folder "$job" \
         --arg work "$work" --arg level "$level" --arg workspace "$ws" --arg old "$conversation" --rawfile err "$job/stderr.txt" \
         --slurpfile changed <(snap_diff --name-only -z | json_list) \
-        --slurpfile ignored_new <(json_list <"$job/ignored-new") --slurpfile withheld <(json_list <"$job/secrets") '
+        --slurpfile ignored_new <(json_list <"$job/ignored-new") --slurpfile withheld <(json_list <"$job/secrets") --rawfile skills "$job/skills.txt" '
         (map(select(.event == "result").result) | last // {}) as $r
         | (map(select(.event == "step_update").step_update | select(.step_type == "tool" and .state == "ERROR").tool_info
             | {tool: .name, error: (.error.message // "" | .[0:300])})) as $errors
@@ -295,7 +372,7 @@ How this run works:
         | {ok: ($exit == 0 and $r.status == "SUCCESS" and (($r.response // "") | test("\\S")) and ($denied | not)),
            job: $job, level: $level, workspace: $workspace, work: $work, status: ($r.status // "NONE"), exit: $exit,
            answer: ($r.response // ""), denied: $denied, tool_errors: $errors, changed: $changed[0],
-           new_ignored_files: $ignored_new[0], withheld: $withheld[0], patch: ($folder + "/changes.patch"),
+           new_ignored_files: $ignored_new[0], withheld: $withheld[0], skills: ($skills | split("\n") | map(select(. != ""))), patch: ($folder + "/changes.patch"),
            seconds: $seconds, tokens: ($r.usage.total_tokens // null), conversation: ($r.conversation_id // ($old | select(. != "")) // null),
            stderr: ($err | .[0:600])}' | tee "$job/result.json"
     [[ $(jq -r .ok "$job/result.json") == true ]]

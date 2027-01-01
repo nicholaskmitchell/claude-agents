@@ -1,0 +1,17 @@
+# Skills the launcher may give to Gemini: plugin/skill, then the levels it may be used at.
+# Add one only after reading its whole folder. It must hold nothing private, allow sharing under its
+# licence, and work without Claude's own tools. Front-end skills are for review only.
+backend-design/auth-and-authorization review edit
+backend-design/boring-by-default review edit
+backend-design/data-modeling-discipline review edit
+backend-design/debugging-discipline review edit
+backend-design/error-handling-as-design review edit
+backend-design/idempotency-and-side-effects review edit
+backend-design/migration-safety review edit
+backend-design/observability-by-default review edit
+backend-design/performance-and-scaling review edit
+backend-design/query-discipline review edit
+backend-design/security-discipline review edit
+backend-design/testing-with-discernment review edit
+backend-design/think-before-coding review edit
+modern-web-guidance/modern-web-guidance review

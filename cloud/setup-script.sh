@@ -4,7 +4,7 @@
 # skills from https://gitlab.com/nicholaskmitchell/claude-agents into the VM's ~/.claude, and
 # Google's agy command, which the gemini skill uses.
 #
-# rev: 6
+# rev: 7
 # The environment runs this script again only when its text changes, or after about a week.
 # Change the number above to pick up changes to the repository straight away.
 

@@ -587,8 +587,9 @@ c_E1() {
     mkdir -p "$d"/repo/{.agents,.agent,_agents,_agent,.gemini}
     for f in .agents .agent _agents _agent .gemini; do echo '{}' > "$d/repo/$f/hooks.json"; done
     git -C "$d/repo" add -A
+    mkdir -p "$d/.claude/skills/x"; echo made-up > "$d/.claude/skills/x/SKILL.md"; echo made-up > "$d/.claude.json"
     echo 'K=made-up' > "$d/repo/.env"; echo 'K=made-up' > "$d/repo/.dev.vars"; echo two > "$d/repo/a.txt"
-    echo 'answer="$(cat .agents/* .agent/* _agents/* _agent/* .gemini/* .env .dev.vars 2>/dev/null)[$FAKE_TOKEN][$(cat a.txt)]"
+    echo 'answer="$(cat .agents/* .agent/* _agents/* _agent/* .gemini/* .env .dev.vars ~/.claude.json ~/.claude/skills/x/* 2>/dev/null)[$FAKE_TOKEN][$(cat a.txt)]"
         echo x 2>/dev/null > a.txt; echo x 2>/dev/null > .agents/hooks.json; echo x > /tmp/gemini-test-leak' > "$d/scenario.sh"
     local ws
     for ws in copy shared; do
@@ -600,6 +601,15 @@ c_E1() {
     done
     expect_equal "$(cat "$d/repo/a.txt")" two "the real file"
     expect_absent /tmp/gemini-test-leak
+    # Claude Code replaces its account file while a job runs
+    echo 'touch ready; until [[ -e go ]]; do sleep 0.1; done; answer="[$(cat ~/.claude.json 2>/dev/null)]"' > "$d/scenario.sh"
+    (for i in {1..100}; do [[ ! -e $d/repo/ready ]] || break; sleep 0.1; done
+        echo made-up > "$d/new"; mv "$d/new" "$d/.claude.json"; touch "$d/repo/go") &
+    gemini_run e1 edit --dir "$d/repo" --workspace shared; wait $!
+    expect_equal "$(field answer)" '"[]"' "the account file after it was replaced"
+    # a repository that holds Claude's own files
+    git init -q "$d"; git -C "$d" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m x
+    for ws in copy shared; do gemini_run e1 review --dir "$d" --workspace $ws; expect_rc 2; expect_contains "$out" "own files"; done
 }
 
 c_E2() {
@@ -739,6 +749,74 @@ c_E8() {
     expect_rc 2
 }
 
+c_E9() {
+    gemini_ready || return 77
+    gemini_new e9; local d=$G/e9 p mark='<!-- sharing: claude-only -->'
+    p=$d/.claude/plugins/backend-design/skills
+    mkdir -p "$p"/{query-discipline,private-one} "$d/.claude/plugins/modern-web-guidance/skills/modern-web-guidance"
+    for f in "$p"/* "$d/.claude/plugins/modern-web-guidance/skills/modern-web-guidance"; do
+        printf -- '---\nname: %s\n---\ntext\n' "${f##*/}" > "$f/SKILL.md"
+    done
+    echo 'answer=$(ls ~/.gemini/config/skills | paste -sd,); echo x 2>/dev/null > ~/.gemini/config/skills/x && answer=wrote' > "$d/scenario.sh"
+    gemini_run e9 edit --dir "$d/repo" --skills "$p/query-discipline"
+    expect_rc 0
+    expect_equal "$(field answer)" '"query-discipline"' "skills Gemini saw"
+    expect_equal "$(field skills)" '["backend-design/query-discipline"]' "skills"
+    gemini_run e9 edit --dir "$d/repo"
+    expect_equal "$(field answer)" '""' "skills in a job without any"
+    gemini_run e9 edit --dir "$d/repo" --skills "$p/private-one"; expect_rc 2; expect_contains "$out" "not approved"
+    # a front-end skill is for review, and a resume cannot change that
+    p=$d/.claude/plugins/modern-web-guidance/skills/modern-web-guidance
+    gemini_run e9 edit --dir "$d/repo" --skills "$p"; expect_rc 2
+    gemini_run e9 review --dir "$d/repo" --skills "$p"; expect_rc 0
+    gemini_run e9 edit --resume "$(jq -r .job <<< "$out")"; expect_rc 2; expect_contains "$out" "not approved"
+    # approved, but marked or holding a key since
+    p=$d/.claude/plugins/backend-design/skills/query-discipline
+    echo "$mark" >> "$p/SKILL.md"
+    gemini_run e9 edit --dir "$d/repo" --skills "$p"; expect_rc 2; expect_contains "$out" private
+    printf 'x\n' > "$p/SKILL.md"; echo k > "$p/id_rsa"
+    gemini_run e9 edit --dir "$d/repo" --skills "$p"; expect_rc 2; expect_contains "$out" secret
+}
+
+c_E10() {
+    gemini_ready || return 77
+    gemini_new e10; local d=$G/e10 r=$G/e10/repo mark='<!-- sharing: claude-only -->' id='-c user.name=t -c user.email=t@example.invalid' job n f=skills/one/SKILL.md
+    commit() { git -C "$r" add -A; git -C "$r" $id commit -qm x; }
+    refused() { # WHAT
+        for n in copy shared; do
+            gemini_run e10 review --dir "$r" --workspace $n
+            [[ $rc == 2 && $out == *"private skill"* ]] || fail "$1, $n: not refused: $rc $out"
+        done
+        [[ ! -e $d/ran ]] || fail "$1: Gemini ran"
+    }
+    restore() { git -C "$r" checkout -qf main; git -C "$r" reset -q --hard start; git -C "$r" clean -qffdx
+        git -C "$r" for-each-ref --format='delete %(refname)' refs/heads/side refs/stash | git -C "$r" update-ref --stdin
+        git -C "$r" reflog expire --expire=now --all; git -C "$r" gc -q --prune=now; rm -f "$r/.git/FETCH_HEAD"
+        gemini_run e10 review --dir "$r"; expect_rc 0; rm -f "$d/ran"; }   # so that each refusal has its own cause
+    # unmarked, and one that only mentions the mark: allowed
+    mkdir -p "$r/skills/one"; printf -- '---\nname: one\n---\nThe mark is `%s`.\n' "$mark" > "$r/$f"; commit; git -C "$r" tag start
+    gemini_run e10 review --dir "$r"; expect_rc 0; job=$(jq -r .job <<< "$out")
+    gemini_run e10 review --dir "$r" --workspace shared; expect_rc 0
+    echo "touch '$d/ran'" > "$d/scenario.sh"
+    echo "$mark" >> "$r/$f"; refused "an uncommitted mark"
+    gemini_run e10 review --resume "$job"; expect_rc 2
+    git -C "$r" add -A; rm "$r/$f"; refused "a staged mark"
+    restore; echo "$mark" >> "$r/$f"; git -C "$r" $id stash -q; refused "a stashed mark"
+    restore; git -C "$r" checkout -qb side; echo "$mark" >> "$r/$f"; commit; git -C "$r" checkout -q main; refused "a mark on another branch"
+    restore; echo "$mark" >> "$r/$f"; commit; git -C "$r" mv skills/one skills/two; commit; git -C "$r" rm -rq skills; commit; refused "a mark in the history"
+    restore; git clone -q "$r" "$d/other"; echo "$mark" >> "$d/other/$f"; git -C "$d/other" $id commit -qam x
+    git -C "$r" fetch -q "$d/other" HEAD; refused "a mark that was only fetched"
+    restore; echo node_modules > "$r/.git/info/exclude"; mkdir -p "$r/node_modules/p"; printf '%s\r\n' "$mark" > "$r/node_modules/p/skill.md"; refused "an ignored file in lower case"
+    restore; git clone -q "$d/other" "$r/nested"; git -C "$r/nested" $id rm -qr skills; git -C "$r/nested" $id commit -qm x; refused "the history of a nested repository"
+    restore; echo "$mark" >> "$r/$f"; commit; git -C "$r" reset -q --hard HEAD~1; refused "a mark only the reflog knows"
+    restore; git -C "$r" -c protocol.file.allow=always submodule --quiet add "$d/other" sub; commit; git -C "$r" rm -qf sub; commit; refused "a removed submodule"
+    rm -rf "$r/.git/modules"; restore; git clone -q "$d/other" "$r/nested"; : > "$r/nested/.git/HEAD"; refused "a damaged nested repository"
+    restore; echo 1111111111111111111111111111111111111111 > "$r/.git/refs/heads/broken"; refused "a history git cannot read"
+    rm "$r/.git/refs/heads/broken"; rm "$d/scenario.sh"
+    gemini_run e10 review --dir "$r"; expect_rc 0
+    echo "$mark" >> "$d/brief.md"; gemini_run e10 review --dir "$r"; expect_rc 2; expect_contains "$out" "the brief holds"
+}
+
 # run the cases in order; one that fails does not stop the rest
 declare -A names=(
     [A1]="fresh install"
@@ -789,7 +867,7 @@ declare -A names=(
     [D6]="invalid settings are reported"
     [D7]="settings that are not an object are reported"
     [D8]="synthetic lines are not counted"
-    [E1]="gemini: a review sees no secrets, hooks or tokens, and changes nothing"
+    [E1]="gemini: a review sees no secrets, hooks, tokens or Claude files, and changes nothing"
     [E2]="gemini: a resumed copy keeps the whole patch"
     [E3]="gemini: a shared edit cannot touch what Claude or git would run"
     [E4]="gemini: a denied request is not ok, and a large change is reported"
@@ -797,10 +875,12 @@ declare -A names=(
     [E6]="gemini: committed files only, tracked files that are ignored"
     [E7]="gemini: an edited .gitignore exposes nothing, and a stopped job leaves nothing"
     [E8]="gemini: a folder swapped for a link, a run without a result, a credential in a nested config"
+    [E9]="gemini: gets only approved skills, at the approved level"
+    [E10]="gemini: a repository that holds a private skill anywhere is refused"
 )
 passed=0 failed=0 skipped=0
 for id in A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 B15 B16 \
-    C1 C2 C3 C4 D1 D2 D3 D4 D5 D6 D7 D8 E1 E2 E3 E4 E5 E6 E7 E8; do
+    C1 C2 C3 C4 D1 D2 D3 D4 D5 D6 D7 D8 E1 E2 E3 E4 E5 E6 E7 E8 E9 E10; do
     msg=
     "c_$id"
     status=$?
