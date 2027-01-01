@@ -59,7 +59,7 @@ Fable and Opus, and on Opus or any other model it is Opus and Sonnet.
    ```json
    {
      "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" },
-     "modelSettings": { "claude-sonnet-5-5": { "effortLevel": "xhigh" } },
+     "modelSettings": { "claude-sonnet-5-5": { "effortLevel": "xhigh" }, "claude-sonnet-5-6": { "effortLevel": "xhigh" } },
      "claudeMdExcludes": ["**/.claude/rules/delegation.md", "**/.claude/rules/mirror.md", "**/.claude/rules/disclosure.md", "**/.claude/rules/build-less.md", "**/.claude/rules/skills.md"]
    }
    ```
@@ -174,12 +174,13 @@ the rules twice.
   Opus has to say so.
 - An agent that sets no `effort` runs at the level chosen for the session with `--effort` or
   `/effort <level>`, if there is one. Otherwise it runs at the level saved for its own model (the
-  `modelSettings` entry above), not at the main session's, and failing that at its model's default
+  `modelSettings` entries above), not at the main session's, and failing that at its model's default
   (medium). `CLAUDE_CODE_EFFORT_LEVEL` overrides all of this and the agent files' `effort` too, so
   leave it unset.
-- That `modelSettings` entry is the level `/effort` saves for Sonnet 5.5. A main session switched
-  to Sonnet starts at it, and `/effort <level>` typed while on Sonnet overwrites it. It names one
-  model version: add an entry when `sonnet` starts to resolve to a newer model.
+- Those `modelSettings` entries are the levels `/effort` saves for Sonnet 5.5 and 5.6. A main
+  session switched to Sonnet starts at its model's entry, and `/effort <level>` typed while on that
+  model overwrites it. Each names one model version: add an entry when `sonnet` starts to resolve
+  to a newer model.
 - Native builds have no separate Grep and Glob tools; searching goes through Bash. The names stay
   in the `tools` lists for builds that do have them, and are ignored where they do not exist.
 - Frontmatter keys must be spelled exactly (`disallowedTools`, `omitClaudeMd`). A misspelled key or

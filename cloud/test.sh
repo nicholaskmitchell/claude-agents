@@ -135,6 +135,7 @@ c_A2() {
     expect_equal "$(jq -r .theme "$T/a2/settings.json" 2>&1)" dark ".theme"
     expect_equal "$(jq -r '.modelSettings["claude-opus-5-5"].effortLevel' "$T/a2/settings.json" 2>&1)" high "opus effort"
     expect_equal "$(jq -r '.modelSettings["claude-sonnet-5-5"].effortLevel' "$T/a2/settings.json" 2>&1)" xhigh "sonnet effort"
+    expect_equal "$(jq -r '.modelSettings["claude-sonnet-5-6"].effortLevel' "$T/a2/settings.json" 2>&1)" xhigh "sonnet 5.6 effort"
 }
 
 c_A3() {
