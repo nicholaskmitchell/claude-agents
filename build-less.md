@@ -36,3 +36,11 @@ No speculative config, flags, interfaces or layers "for later". One implementati
 Mark any deliberate shortcut with a `shortcut:` comment saying what was skipped and why.
 
 Before finishing, reread the diff and delete anything the task didn't need.
+
+## Unpushed work
+
+- Before you report work as done, check every checkout and worktree you used for uncommitted files, stashes and commits that are on no remote branch (`git status --short`, `git stash list`, `git log HEAD --branches --not --remotes --oneline`). Push what is yours and matters to your assigned branch, and name anything you leave behind and why.
+- Before you archive or delete a session, or delete a scheduled task (which also deletes the sessions it started), check what would be lost. Do not go by memory.
+  - Call `get_session` on it and read `external_metadata.unpushed_work`. Only `false` is a pass: `true`, no such field (sessions on my own machine report none) or no way to read it is not.
+  - A pass is about Git only. Ignored files and files outside the repository, such as a report or screenshots in a scratchpad, can still be lost. If the session made any that matter, make sure I have them first.
+  - Without a pass, do not archive or delete it yet. Run the three commands above in its checkout yourself if you can reach it; otherwise ask the session to run them and send you the output, not its recollection. If the flag was `true`, the output shows anything, or you cannot get it, tell me and let me decide.
